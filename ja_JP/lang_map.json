@@ -23,6 +23,7 @@
     },
     {
       "name": "GOTHIC_18_EXTENDED",
+      "pixelHeight": 15,
       "file": "regular.ttf",
       "license": "license.txt",
       "extended": true,
@@ -31,6 +32,7 @@
     },
     {
       "name": "GOTHIC_18_BOLD_EXTENDED",
+      "pixelHeight": 15,
       "file": "bold.ttf",
       "license": "license.txt",
       "extended": true,
@@ -39,6 +41,7 @@
     },
     {
       "name": "GOTHIC_24_EXTENDED",
+      "pixelHeight": 18,
       "file": "regular.ttf",
       "license": "license.txt",
       "extended": true,
@@ -47,6 +50,7 @@
     },
     {
       "name": "GOTHIC_24_BOLD_EXTENDED",
+      "pixelHeight": 18,
       "file": "bold.ttf",
       "license": "license.txt",
       "extended": true,
@@ -55,6 +59,7 @@
     },
     {
       "name": "GOTHIC_28_EXTENDED",
+      "pixelHeight": 22,
       "file": "regular.ttf",
       "license": "license.txt",
       "extended": true,
@@ -63,6 +68,7 @@
     },
     {
       "name": "GOTHIC_28_BOLD_EXTENDED",
+      "pixelHeight": 22,
       "file": "bold.ttf",
       "license": "license.txt",
       "extended": true,
@@ -71,6 +77,7 @@
     },
     {
       "name": "GOTHIC_36_EXTENDED",
+      "pixelHeight": 28,
       "file": "regular.ttf",
       "license": "license.txt",
       "extended": true,
@@ -79,6 +86,7 @@
     },
     {
       "name": "GOTHIC_36_BOLD_EXTENDED",
+      "pixelHeight": 28,
       "file": "bold.ttf",
       "license": "license.txt",
       "extended": true,
