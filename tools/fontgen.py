@@ -147,6 +147,7 @@ class Font:
         self.tracking_adjust = 0
         self.regex = None
         self.codepoints = range(MIN_CODEPOINT, MAX_EXTENDED_CODEPOINT + 1)
+        self.additional_codepoints = set()
         self.codepoint_bytes = 2
         self.max_glyphs = max_glyphs
         self.max_glyph_size = max_glyph_size
@@ -336,6 +337,8 @@ class Font:
             return offset, next_offset
 
         def codepoint_is_in_subset(codepoint):
+            if codepoint in self.additional_codepoints:
+                return True
             if codepoint not in (WILDCARD_CODEPOINT, ELLIPSIS_CODEPOINT):
                 if self.regex is not None and self.regex.match(chr(codepoint)) is None:
                     return False

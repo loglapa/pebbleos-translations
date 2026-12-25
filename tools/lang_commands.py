@@ -70,19 +70,24 @@ def configure_font(source, entry, codepoints):
     if character_list is not None:
         font.set_codepoint_list(source / character_list)
     if codepoints is not None:
-        requirements = json.loads(Path(codepoints).read_text())
-        font.set_language(requirements.get("language"))
-        requirements = set(requirements["codepoints"])
-        # Keep explicit legacy additions, but never let a hand-written subset exclude requirements.
-        if character_list is not None:
+        selection = json.loads(Path(codepoints).read_text())
+        requirements = set(selection["codepoints"])
+        additive = selection.get("additive", False)
+        if not additive:
+            font.set_language(selection.get("language"))
+        if character_list is not None and not additive:
             requirements.update(font.codepoints)
         if extended:
             snapshot = json.loads(
                 (DATA_ROOT / "builtin_font_coverage.json").read_text()
             )
             requirements -= set(snapshot["fonts"][name]["codepoints"])
-        font.codepoints = requirements
-        font.regex = None
+        if additive:
+            # Catalog-free fonts retain their original list and regex intersection.
+            font.additional_codepoints = requirements
+        else:
+            font.codepoints = requirements
+            font.regex = None
     if entry.get("compress"):
         font.set_compression(entry["compress"])
     if entry.get("trackingAdjust") is not None:
@@ -232,7 +237,7 @@ def pack_lang(lang, output, *, version=None):
         temp = Path(temp)
         strings = resource_map["strings"]
         resources = {"STRINGS": b""}
-        codepoints = None
+        compilation_source = None
         if strings["file"]:
             po = source / strings["file"]
             mo = temp / "strings.mo"
@@ -251,15 +256,14 @@ def pack_lang(lang, output, *, version=None):
             catalog.save(str(compilation_source))
             compile_catalog(compilation_source, mo)
             resources["STRINGS"] = mo.read_bytes()
+
+        requirements = generate_codepoint_requirements(
+            compilation_source, locale_dir=source, language=strings.get("lang") or lang
+        )
+        codepoints = None
+        if requirements is not None:
             codepoints = temp / "codepoints.json"
-            codepoints.write_text(
-                json.dumps(
-                    generate_codepoint_requirements(
-                        compilation_source,
-                        language=resource_map["strings"].get("lang") or lang,
-                    )
-                )
-            )
+            codepoints.write_text(json.dumps(requirements))
 
         entries = {name: {"name": name, "file": ""} for name in FONT_SLOTS}
         entries.update({entry["name"]: entry for entry in resource_map["fonts"]})

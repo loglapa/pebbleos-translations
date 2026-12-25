@@ -61,8 +61,34 @@ Builds need neither a running Weblate service nor a firmware checkout.
 
 Required characters come from the selected language's CLDR baseline and saved
 translations, with Arabic presentation forms added where needed. Unknown
-baselines produce a warning. No character-list upload is required; legacy lists
-can add characters but cannot remove required ones.
+baselines produce a warning. To cover text from notifications or calendar events,
+add an optional UTF-8 file named `required_characters.txt` beside `lang_map.json`.
+For example, `ja_JP/required_characters.txt` could contain
+
+```text
+# Notification brackets
+【】
+# Temperature
+℃
+```
+
+Write the characters directly. Empty lines, control characters and lines whose
+first non-whitespace character is `#` are ignored. A `#` elsewhere is literal.
+Spaces count even at line boundaries or on their own, including the Japanese
+ideographic space (U+3000). Avoid indenting character lists. Private-use
+characters such as U+E000 are accepted when written directly.
+The generator combines all three sources, removes duplicates and keeps `℃`
+distinct from `°C`. Explicit symbols such as `→` stay in the coverage report even
+when the watch uses its emoji font for them. The usual shaping rules apply.
+Presentation selectors U+FE0E and U+FE0F have no glyph of their own. Legacy per-font `characterList` files can still add characters.
+With an empty `strings.file`, the list adds glyphs to each font's existing
+selection without adding a CLDR baseline. Glyphs selected by `characterRegex`
+and `characterList` remain available, and unrestricted fonts stay unrestricted.
+
+Run `uv run --locked python tools/lang.py check_lang --lang ja_JP --json`
+to inspect coverage. For each text style, `uncovered_characters` lists gaps
+after checking built-in coverage and the compiled PBF. For a configured font,
+`missing_characters` identifies gaps where the source font lacks the glyph.
 
 Each style compiles the characters missing from its built-in font. Unassigned
 styles use the built-in fonts. One `.pbl` works across supported watches, and

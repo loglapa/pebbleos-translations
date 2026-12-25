@@ -167,6 +167,11 @@ class PolicyTest(unittest.TestCase):
                 (source / name).write_bytes(saved + b"changed")
                 self.assertNotEqual(original, policy.font_inputs(source, mapping))
                 (source / name).write_bytes(saved)
+            required = source / "required_characters.txt"
+            required.write_text("℃", encoding="utf-8")
+            self.assertNotEqual(original, policy.font_inputs(source, mapping))
+            required.unlink()
+            self.assertEqual(original, policy.font_inputs(source, mapping))
             changed = copy.deepcopy(mapping)
             changed["fonts"][0]["pixelHeight"] = 13
             self.assertNotEqual(original, policy.font_inputs(source, changed))

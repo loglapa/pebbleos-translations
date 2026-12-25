@@ -16,6 +16,7 @@ from unittest.mock import call, patch
 
 import lang_commands as commands
 import polib
+from extract_builtin_coverage import pbf_codepoints
 from fontgen import MAX_GLYPHS_EXTENDED, Font, opentype_language
 from pack_format import FONT_SLOTS, crc32, serialize
 
@@ -203,6 +204,74 @@ class LanguageTest(unittest.TestCase):
                 pack.call_args_list,
                 [call("en_US", "dist"), call("fr_FR", "dist"), call("uk_UA", "dist")],
             )
+
+    def test_packed_font_merges_locale_and_legacy_lists_without_builtin_glyphs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "en_IL"
+            source.mkdir()
+            catalog = ROOT / "en_IL" / commands.CATALOG
+            (source / commands.CATALOG).write_bytes(catalog.read_bytes())
+            mapping = commands.new_map("en_IL")
+            mapping["fonts"][0].update(
+                file=str(ROOT / "en_IL/Heebo-Regular.ttf"), characterList="legacy.json"
+            )
+            (source / commands.LANG_MAP).write_text(json.dumps(mapping))
+            (source / "legacy.json").write_text(json.dumps({"codepoints": [ord("ב")]}))
+            (source / "required_characters.txt").write_text("אA", encoding="utf-8")
+            with patch.object(commands, "LANG_ROOT", root):
+                pack = commands.pack_lang("en_IL", root / "out")
+            glyphs = pbf_codepoints(unpack(pack.read_bytes())[1])
+            self.assertIn(ord("א"), glyphs)
+            self.assertIn(ord("ב"), glyphs)
+            self.assertNotIn(ord("A"), glyphs)
+
+    def test_packed_font_without_catalog_uses_optional_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "test"
+            source.mkdir()
+            mapping = commands.new_map("test")
+            mapping["strings"]["file"] = ""
+            mapping["fonts"][0].update(
+                file=str(ROOT / "en_IL/Heebo-Regular.ttf"), characterList="legacy.json"
+            )
+            (source / commands.LANG_MAP).write_text(json.dumps(mapping))
+            (source / "legacy.json").write_text(json.dumps({"codepoints": [ord("ב")]}))
+            with patch.object(commands, "LANG_ROOT", root):
+                pack = commands.pack_lang("test", root / "out")
+                self.assertNotIn(ord("א"), pbf_codepoints(unpack(pack.read_bytes())[1]))
+                (source / "required_characters.txt").write_text("אA", encoding="utf-8")
+                pack = commands.pack_lang("test", root / "out")
+            strings, font, *_ = unpack(pack.read_bytes())
+            self.assertEqual(strings, b"")
+            glyphs = pbf_codepoints(font)
+            self.assertIn(ord("א"), glyphs)
+            self.assertIn(ord("ב"), glyphs)
+            self.assertNotIn(ord("A"), glyphs)
+
+    def test_catalog_free_requirements_extend_existing_font_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "test"
+            source.mkdir()
+            mapping = commands.new_map("test")
+            mapping["strings"]["file"] = ""
+            for entry in mapping["fonts"][:2]:
+                entry["file"] = str(ROOT / "en_IL/Heebo-Regular.ttf")
+            mapping["fonts"][0]["characterRegex"] = "ב"
+            (source / commands.LANG_MAP).write_text(json.dumps(mapping))
+            with patch.object(commands, "LANG_ROOT", root):
+                pack = commands.pack_lang("test", root / "out")
+                before = unpack(pack.read_bytes())
+                (source / "required_characters.txt").write_text("אA", encoding="utf-8")
+                pack = commands.pack_lang("test", root / "out")
+                after = unpack(pack.read_bytes())
+            selected = set(pbf_codepoints(before[1]))
+            self.assertIn(ord("ב"), selected)
+            self.assertNotIn(ord("א"), selected)
+            self.assertEqual(set(pbf_codepoints(after[1])), selected | {ord("א")})
+            self.assertEqual(after[2], before[2])
 
     def test_font_aliases_and_map_order(self):
         with tempfile.TemporaryDirectory() as directory:

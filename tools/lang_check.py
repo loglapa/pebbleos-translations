@@ -102,6 +102,7 @@ def check_lang(lang):
         resources = {"STRINGS": b""}
         codepoints = None
         examples = {}
+        compilation_source = None
         if resource_map["strings"]["file"]:
             po = source / resource_map["strings"]["file"]
             try:
@@ -157,21 +158,32 @@ def check_lang(lang):
                 if warnings:
                     issue("warning", "catalog_warning", warnings)
                 resources["STRINGS"] = mo.read_bytes()
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                issue("error", "catalog_invalid", str(error), file=str(po))
+                compilation_source = None
+
+        try:
+            requirements = generate_codepoint_requirements(
+                compilation_source,
+                locale_dir=source,
+                language=resource_map["strings"].get("lang") or lang,
+            )
+            if requirements is not None:
                 codepoints = temp / "codepoints.json"
-                requirements = generate_codepoint_requirements(
-                    compilation_source,
-                    language=resource_map["strings"].get("lang") or lang,
-                )
                 report["character_requirements"] = {
                     "language": requirements["language"],
                     "baseline_locale": requirements["baseline_locale"],
                     "count": len(requirements["codepoints"]),
                 }
-                if not requirements["baseline_locale"]:
+                if (
+                    compilation_source is not None
+                    and not requirements["baseline_locale"]
+                ):
                     issue(
                         "warning",
                         "language_baseline_unknown",
-                        "No language character baseline is available; checking translation characters only.",
+                        "No language character baseline is available. "
+                        "Checking translations and explicit requirements.",
                     )
                 for cp in requirements["codepoints"]:
                     examples.setdefault(
@@ -184,9 +196,13 @@ def check_lang(lang):
                         },
                     )
                 codepoints.write_text(json.dumps(requirements))
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                issue("error", "catalog_invalid", str(error), file=str(po))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            issue("error", "character_requirements_invalid", str(error))
+            return report
 
+        required_glyphs = {cp for cp in examples if requires_font_glyph(cp)}
+        if requirements is not None:
+            required_glyphs.update(requirements["codepoints"])
         compiled = {}
         for slot, entry in commands.resolve_font_entries(resource_map).items():
             name = entry["name"]
@@ -234,7 +250,7 @@ def check_lang(lang):
                     for cp in sorted(codepoints)
                 ]
 
-            required = {cp for cp in examples if requires_font_glyph(cp)}
+            required = required_glyphs
             specialized = slot in SPECIALIZED_FONT_SLOTS
             if specialized:
                 # No catalog-to-screen mapping exists for these digit/unit styles.

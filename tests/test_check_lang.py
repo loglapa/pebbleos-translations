@@ -127,6 +127,38 @@ class CheckLanguageTest(unittest.TestCase):
         self.assertEqual(base_missing["א"]["example"]["context"], "menu")
         self.assertNotIn("Ж", json.dumps(font, ensure_ascii=False))
 
+    def test_invalid_required_characters_identifies_the_file(self):
+        self.font()
+        self.save()
+        (self.source / "required_characters.txt").write_bytes(b"\xff")
+        with patch.object(commands, "configure_font") as configure:
+            report = check_lang("test")
+        configure.assert_not_called()
+        self.assertFalse(report["ok"])
+        self.assertIn("required_characters.txt must be UTF-8", format_report(report))
+
+    def test_locale_list_reports_missing_source_glyphs(self):
+        self.font()
+        self.save()
+        (self.source / "required_characters.txt").write_text("א漢🙂", encoding="utf-8")
+        report = check_lang("test")
+        self.assertTrue(report["ok"], report)
+        font = report["fonts"][0]
+        self.assertIn("🙂", [d["character"] for d in font["missing_characters"]])
+        self.assertIn("漢", [d["character"] for d in font["missing_characters"]])
+        self.assertNotIn("א", [d["character"] for d in font["uncovered_characters"]])
+
+    def test_missing_source_glyph_without_catalog(self):
+        self.mapping["strings"]["file"] = ""
+        self.font(characterRegex="ב")
+        (self.source / commands.LANG_MAP).write_text(json.dumps(self.mapping))
+        (self.source / "required_characters.txt").write_text("א漢", encoding="utf-8")
+        report = check_lang("test")
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["character_requirements"]["count"], 2)
+        gaps = report["fonts"][0]["missing_characters"]
+        self.assertEqual([gap["character"] for gap in gaps], ["漢"])
+
     def test_required_characters_override_legacy_filters(self):
         self.font(characterRegex="א")
         self.catalog.append(polib.POEntry(msgid="Test", msgstr="אב漢"))

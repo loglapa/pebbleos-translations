@@ -4,6 +4,8 @@
 import argparse
 import json
 import os
+import unicodedata
+from pathlib import Path
 
 import polib
 
@@ -11,6 +13,26 @@ if __package__:
     from .language_characters import language_characters, with_shaping_forms
 else:
     from language_characters import language_characters, with_shaping_forms
+
+
+REQUIRED_CHARACTERS = "required_characters.txt"
+
+
+def required_characters(directory):
+    path = directory / REQUIRED_CHARACTERS
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return set()
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path} must be UTF-8: {error}") from error
+
+    codepoints = set()
+    for line in text.splitlines():
+        if not line.lstrip().startswith("#"):
+            codepoints.update(ord(c) for c in line if unicodedata.category(c) != "Cc")
+    # Presentation selectors affect their preceding character and have no glyph.
+    return codepoints - {0xFE0E, 0xFE0F}
 
 
 def uses_emoji_font(cp):
@@ -44,27 +66,43 @@ def requires_font_glyph(cp):
 
 
 def generate_codepoint_requirements(
-    path, encoding="utf-8", controlchars=False, language=None
+    path, encoding="utf-8", controlchars=False, language=None, *, locale_dir=None
 ):
-    catalog = polib.pofile(str(path), encoding=encoding)
-    language = language or catalog.metadata.get("Language")
-    baseline_locale, codepoints = language_characters(language)
+    directory = Path(locale_dir) if locale_dir is not None else Path(path).parent
+    explicit = required_characters(directory)
+    if path is None:
+        # Catalog-free maps normally use only their per-font filters.
+        if not explicit:
+            return None
+        catalog = ()
+        baseline_locale, codepoints = None, set()
+    else:
+        catalog = polib.pofile(str(path), encoding=encoding)
+        language = language or catalog.metadata.get("Language")
+        baseline_locale, codepoints = language_characters(language)
+    codepoints.update(explicit)
     for entry in catalog:
         if entry.obsolete or not entry.translated():
             continue
         texts = entry.msgstr_plural.values() if entry.msgid_plural else [entry.msgstr]
         for text in texts:
             codepoints.update(ord(character) for character in text)
-    return {
+    requirements = {
         "language": language,
         "baseline_locale": baseline_locale,
         "codepoints": sorted(
             cp
             for cp in with_shaping_forms(codepoints)
-            if requires_font_glyph(cp)
-            and (chr(cp).isprintable() or (cp < 0x20 and controlchars))
+            if cp in explicit
+            or (
+                requires_font_glyph(cp)
+                and (chr(cp).isprintable() or (cp < 0x20 and controlchars))
+            )
         ),
     }
+    if path is None:
+        requirements["additive"] = True
+    return requirements
 
 
 def main():

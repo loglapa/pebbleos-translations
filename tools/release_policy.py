@@ -14,10 +14,12 @@ import polib
 
 if __package__:
     from . import lang_commands as commands
+    from .generate_codepoint_requirements import REQUIRED_CHARACTERS
     from .lang_check import load_builtin_coverage
     from .pack_format import FONT_SLOTS, SPECIALIZED_FONT_SLOTS, TEXT_FONT_SLOTS
 else:
     import lang_commands as commands
+    from generate_codepoint_requirements import REQUIRED_CHARACTERS
     from lang_check import load_builtin_coverage
     from pack_format import FONT_SLOTS, SPECIALIZED_FONT_SLOTS, TEXT_FONT_SLOTS
 
@@ -48,6 +50,9 @@ def font_inputs(source, mapping):
     """Cover aliases, rendering/subsetting options, license bytes and base fonts."""
     commands.validate_map(mapping)
     files = {}
+    if (source / REQUIRED_CHARACTERS).exists():
+        required = asset(source, REQUIRED_CHARACTERS)
+        files[REQUIRED_CHARACTERS] = digest(required.read_bytes())
     licenses = sorted(source.glob("LICENSE*"))
     for entry in commands.resolve_font_entries(mapping).values():
         if not entry.get("file"):
